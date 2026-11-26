@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Production build artifacts
+dist/
+build/
+.vite/
+
+# Python cache & virtual environments
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# Testing & Coverage
+.pytest_cache/
+**/.pytest_cache/
+.coverage
+htmlcov/
+
+# Databases & local storage
+*.db
+**/*.db
+*.sqlite
+*.sqlite3
+backend/classpulse.db
+
+# Environment variables & secrets (CRITICAL)
+.env
+.env*.local
+**/.env
+**/.env*.local
+!*.env.example
+!**/.env.example
+
+# Logs & temp
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+work/
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Agent & AI workspace files
+.agent/
+.agents/
+.gemini/
+.gsd/
