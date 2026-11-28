@@ -2,15 +2,45 @@
 
 ClassPulse helps teachers in Indian classrooms hear how students explain a concept. Students speak or type a short explanation, review the transcript, and send it. The teacher sees checkpoint participation, possible misconceptions, and answers to review. ClassPulse is formative and gives no grades.
 
-## Start from a fresh checkout
+## Start ClassPulse on Windows
 
-Install Docker Desktop or Docker Engine with the Compose plugin. From the repository root run:
+### Option 1 · Docker Desktop
 
-```sh
-docker compose up
+1. Install and open Docker Desktop. Wait until the Linux engine is running. Open PowerShell and run the following from the folder where you want to download the project. If you already have the project, open PowerShell in the project folder and start at `docker compose up`.
+
+   ```powershell
+   git clone https://github.com/ossaui/ClassPulse.git
+   cd ClassPulse
+   docker compose up
+   ```
+
+2. Leave PowerShell running and open [http://localhost:8080](http://localhost:8080). To check that the backend is ready, open [http://localhost:8080/api/health](http://localhost:8080/api/health) and look for `{"status":"ok"}`.
+3. Press **Ctrl+C** to stop the app. Run `docker compose down` to remove the containers and keep the database volume.
+
+The first run downloads images and builds the app. No `.env` file or API keys are required. If Compose reports it cannot connect to the Docker engine, open Docker Desktop and wait for startup before retrying.
+
+### Option 2 · Without Docker
+
+Install Python 3.13 and Node.js 22.12 or later. Open **two PowerShell windows** in the project root.
+
+In the first window, start the backend. Alembic initializes a local SQLite database.
+
+```powershell
+cd backend
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The web container serves ClassPulse and proxies same-origin `/api` requests to FastAPI. [API health](http://localhost:8080/api/health) returns `{"status":"ok"}`. Compose runs the database migrations on API startup and keeps PostgreSQL data in the named `postgres_data` volume. The default stack uses local development credentials and requires no `.env` or provider keys. Use `docker compose down` to stop it and keep the data.
+In the second window, start the frontend from the project root.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Keep both windows running. Open the **Local** URL printed by Vite, normally [http://localhost:5173](http://localhost:5173). Vite forwards `/api` requests to the backend on port 8000. If port 8000 is occupied, stop the process using it before starting the backend. Press **Ctrl+C** in both windows to stop the app.
 
 ## Round 2 walkthrough
 
@@ -38,14 +68,6 @@ npm ci
 npm run test:frontend
 ```
 
-From `backend/` with Python 3.13:
-
-```sh
-python -m pip install -r requirements.txt
-python -m alembic upgrade head
-python -m uvicorn app.main:app --port 8000
-```
-
-Run `npm run dev` from the repository root for the Vite frontend. Run `python -m pytest -q` from `backend/` for the backend suite. Run `docker compose config --quiet` from the root to validate the Compose configuration.
+With the backend environment set up as above, Run `python -m pytest -q` from `backend/` for the backend suite. Run `docker compose config --quiet` from the root to validate the Compose configuration.
 
 See [architecture](docs/ARCHITECTURE.md), [pilot plan](docs/PILOT.md), [evaluation](docs/EVALUATION.md), and the [Round 2 demo script](docs/ClassPulse-Round2-Demo.md).
