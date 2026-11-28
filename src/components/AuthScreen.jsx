@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 
-export function AuthScreen({ onComplete, onStudentView, api }) {
+export function AuthScreen({ onComplete, onStudentView, api, notice }) {
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -62,6 +62,7 @@ export function AuthScreen({ onComplete, onStudentView, api }) {
           </div>
         )}
 
+        {notice && <p role="status" className="page-subtitle">{notice}</p>}
         <form onSubmit={handleSubmit} className="form-stack">
           <div className="form-group">
             <label className="form-label" htmlFor="auth-email">

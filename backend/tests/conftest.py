@@ -36,8 +36,8 @@ def register(client, email="teacher@example.com"):
     response = client.post("/api/auth/register", json={"email": email, "password": "secure-password-123"})
     assert response.status_code == 201, response.text
     csrf = response.json()["csrf_token"]
-    session = response.cookies.get("classpulse_session")
-    return {"X-CSRF-Token": csrf, "Cookie": f"classpulse_session={session}; classpulse_csrf={csrf}"}
+    session = response.cookies.get("classpulse_teacher_session")
+    return {"X-CSRF-Token": csrf, "Cookie": f"classpulse_teacher_session={session}; classpulse_csrf={csrf}"}
 
 
 def create_class(client, headers, name="Class 8 A"):

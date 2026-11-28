@@ -10,8 +10,8 @@ def test_teacher_student_checkpoint_assistant_override_and_deletion(client):
     joined = client.post("/api/student/join", json={"class_code": classroom["code"], "pseudonym": "Blue Kite", "consent": True})
     assert joined.status_code == 200
     csrf = joined.json()["csrf_token"]
-    session = joined.cookies.get("classpulse_session")
-    student = {"X-CSRF-Token": csrf, "Cookie": f"classpulse_session={session}; classpulse_csrf={csrf}"}
+    session = joined.cookies.get("classpulse_student_session")
+    student = {"X-CSRF-Token": csrf, "Cookie": f"classpulse_student_session={session}; classpulse_csrf={csrf}"}
     submitted = client.post("/api/student/responses", headers=student, json={"checkpoint_id": checkpoint.json()["id"], "transcript": "We cannot add pieces of different sizes; we make equal parts first.", "language": "en-IN", "input_method": "speech"})
     assert submitted.status_code == 201, submitted.text
     response_data = submitted.json()

@@ -51,6 +51,10 @@ Keep both windows running. Open the **Local** URL printed by Vite, normally [htt
 5. Read the fixed Teach-Back explanation and answer “A firework bursts far away. What reaches you first, and why?” Say “The flash comes first because light travels faster than sound.” The teacher can open **Responses** to see the first answer and the latest Teach-Back transcript.
 6. Publish another checkpoint in the same class. The roster remains visible and the new checkpoint starts with zero responses. Use the dashboard checkpoint selector to revisit the original results.
 
+### Find a submitted answer
+
+After the student sees the submission confirmation, select **Back to Teacher Dashboard**. If asked to sign in, use the teacher account that created the checkpoint. On **Dashboard**, choose the classroom and checkpoint, then open **Responses** and look for the student pseudonym. The dashboard refreshes about every five seconds. If you were signed in before updating ClassPulse and see a sign-in prompt, sign in again once to establish the updated teacher session.
+
 ## Microphone, languages, and optional integrations
 
 - Browser speech recognition is the primary microphone path for checkpoint creation, student answers, and Teach-Back. Use a browser exposing Web Speech recognition, allow microphone permission, and use localhost or HTTPS. For phone testing, use an HTTPS origin. A laptop's plain HTTP LAN address is a different origin from localhost.

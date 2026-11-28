@@ -28,16 +28,18 @@ def test_lightning_checkpoint_history_retries_and_teachback(client):
     })
     assert joined.status_code == 200
     csrf = joined.json()["csrf_token"]
-    student = {"X-CSRF-Token": csrf, "Cookie": f"classpulse_session={joined.cookies['classpulse_session']}; classpulse_csrf={csrf}"}
+    student = {"X-CSRF-Token": csrf, "Cookie": f"classpulse_student_session={joined.cookies['classpulse_student_session']}; classpulse_csrf={csrf}"}
     assert results(first)["responses"] == 0
+    assert client.get("/api/classes").status_code == 200
+    assert client.get("/api/student/current-checkpoint").json()["id"] == first
 
     answer = {"checkpoint_id": first, "submission_id": str(uuid4()), "transcript": "Because sound travels faster than light."}
-    response = client.post("/api/student/responses", headers=student, json=answer)
+    response = client.post("/api/student/responses", headers={"X-CSRF-Token": csrf}, json=answer)
     assert response.status_code == 201, response.text
     response_id = response.json()["id"]
     retry = client.post("/api/student/responses", headers=student, json=answer)
     assert retry.status_code == 201 and retry.json()["id"] == response_id
-    assessed = results(first)
+    assessed = client.get(base + "/dashboard", params={"checkpoint_id": first}).json()
     assert assessed["responses"] == assessed["students"][0]["response_count"] == 1
     assert assessed["misconceptions"][0]["count"] == 1
     assert assessed["students"][0]["understanding_level"] == "needs_support"

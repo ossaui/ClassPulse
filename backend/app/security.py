@@ -28,8 +28,10 @@ def create_token(subject: str, role: str, csrf: str | None = None) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
-def current_principal(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
-    raw_token = credentials.credentials if credentials else request.cookies.get("classpulse_session")
+def session_principal(request: Request, credentials: HTTPAuthorizationCredentials | None, role: str) -> dict:
+    raw_token = credentials.credentials if credentials else (
+        request.cookies.get(f"classpulse_{role}_session") or request.cookies.get("classpulse_session")
+    )
     if not raw_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in is required.")
     try:
@@ -44,7 +46,12 @@ def current_principal(request: Request, credentials: HTTPAuthorizationCredential
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session is invalid or expired.")
 
 
-def current_teacher(principal: dict = Depends(current_principal), db: Session = Depends(get_db)) -> Teacher:
+def current_principal(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
+    return session_principal(request, credentials, "student")
+
+
+def current_teacher(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)) -> Teacher:
+    principal = session_principal(request, credentials, "teacher")
     if principal["role"] != "teacher":
         raise HTTPException(status_code=403, detail="Teacher access is required.")
     teacher = db.get(Teacher, principal["id"])

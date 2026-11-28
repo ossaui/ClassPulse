@@ -20,6 +20,7 @@ export default function App() {
   const [assistantOpen, setAssistantOpen] = useState(false)
 
   // Auth States
+  const [teacherNotice, setTeacherNotice] = useState('')
   const [teacherReady, setTeacherReady] = useState(() => hasSession('teacher'))
   const [studentReady, setStudentReady] = useState(() => hasSession('student'))
 
@@ -48,7 +49,12 @@ export default function App() {
       if (targetId !== selectedClassId) setCheckpointId('')
       refreshDashboard()
     } catch (err) {
-      setError(err.message || 'Failed to fetch classroom data.')
+      if (err.status === 401 || err.message === 'Teacher access is required.') {
+        handleLogoutTeacher()
+        setTeacherNotice('Sign in with your original teacher account, then choose the classroom and checkpoint on Dashboard. Open Responses to find the submitted answer.')
+      } else {
+        setError(err.message || 'Failed to fetch classroom data.')
+      }
     } finally {
       setLoading(false)
     }
@@ -166,6 +172,8 @@ export default function App() {
   function handleLeaveStudent() {
     clearToken('student')
     setStudentReady(false)
+    setCurrentTab('dashboard')
+    if (!teacherReady) setTeacherNotice('Sign in with the teacher account that created the checkpoint. Choose the classroom and checkpoint, then open Responses.')
     setView('teacher')
   }
 
@@ -192,9 +200,10 @@ export default function App() {
   // 2. Teacher View Branch - Not Logged In
   if (!teacherReady) {
     return (
-      <AuthScreen onStudentView={() => setView('student')}
+      <AuthScreen notice={teacherNotice} onStudentView={() => setView('student')}
         api={api}
         onComplete={() => {
+          setTeacherNotice('')
           setTeacherReady(true)
         }}
       />

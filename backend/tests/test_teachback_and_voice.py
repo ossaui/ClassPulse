@@ -28,8 +28,8 @@ def test_checkpoint_summary_and_close(client):
     # Student joins and submits response
     joined = client.post("/api/student/join", json={"class_code": classroom["code"], "pseudonym": "Star Gazer", "consent": True})
     student_csrf = joined.json()["csrf_token"]
-    student_session = joined.cookies.get("classpulse_session")
-    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_session={student_session}; classpulse_csrf={student_csrf}"}
+    student_session = joined.cookies.get("classpulse_student_session")
+    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_student_session={student_session}; classpulse_csrf={student_csrf}"}
 
     client.post(
         "/api/student/responses",
@@ -69,8 +69,8 @@ def test_teachback_content_and_student_teachback_loop(client):
 
     joined = client.post("/api/student/join", json={"class_code": classroom["code"], "pseudonym": "River Otter", "consent": True})
     student_csrf = joined.json()["csrf_token"]
-    student_session = joined.cookies.get("classpulse_session")
-    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_session={student_session}; classpulse_csrf={student_csrf}"}
+    student_session = joined.cookies.get("classpulse_student_session")
+    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_student_session={student_session}; classpulse_csrf={student_csrf}"}
 
     # Attempt 1: Misconception response
     first_resp = client.post(
@@ -115,8 +115,8 @@ def test_assistant_expanded_queries(client):
 
     joined = client.post("/api/student/join", json={"class_code": classroom["code"], "pseudonym": "Brave Fox", "consent": True})
     student_csrf = joined.json()["csrf_token"]
-    student_session = joined.cookies.get("classpulse_session")
-    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_session={student_session}; classpulse_csrf={student_csrf}"}
+    student_session = joined.cookies.get("classpulse_student_session")
+    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_student_session={student_session}; classpulse_csrf={student_csrf}"}
 
     client.post(
         "/api/student/responses",

@@ -246,7 +246,7 @@ function CheckpointAnswer({ checkpoint, token, onLeave, api }) {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <button type="button" className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px', fontSize: '12px' }} onClick={onLeave}>
-            Switch to Teacher
+            Back to Teacher Dashboard
           </button>
           <button type="button" className="icon-btn" aria-label="Notifications">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

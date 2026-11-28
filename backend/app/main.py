@@ -55,8 +55,8 @@ def set_session_cookies(response: FastAPIResponse, subject: str, role: str, sett
     csrf = secrets.token_urlsafe(24)
     token = create_token(subject, role, csrf)
     secure = settings.environment.lower() == "production"
-    response.set_cookie("classpulse_session", token, httponly=True, secure=secure, samesite="strict", max_age=settings.jwt_expiry_minutes * 60, path="/")
-    response.set_cookie("classpulse_csrf", csrf, httponly=False, secure=secure, samesite="strict", max_age=settings.jwt_expiry_minutes * 60, path="/")
+    response.set_cookie(f"classpulse_{role}_session", token, httponly=True, secure=secure, samesite="strict", max_age=settings.jwt_expiry_minutes * 60, path="/")
+    response.set_cookie(f"classpulse_{role}_csrf", csrf, httponly=False, secure=secure, samesite="strict", max_age=settings.jwt_expiry_minutes * 60, path="/")
     return csrf
 
 

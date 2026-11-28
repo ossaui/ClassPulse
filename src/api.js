@@ -8,7 +8,8 @@ function readCookie(name) { return document.cookie.split('; ').find((entry) => e
 
 async function request(path, { method = 'GET', body, token, signal, headers = {} } = {}) {
   const isForm = body instanceof FormData
-  const csrf = readCookie('classpulse_csrf') || sessionStorage.getItem('classpulse_csrf') || ''
+  const role = path.startsWith('/student/') || path === '/voice/transcribe' ? 'student' : 'teacher'
+  const csrf = readCookie(`classpulse_${role}_csrf`) || sessionStorage.getItem(`classpulse_${role}_csrf`) || readCookie('classpulse_csrf') || sessionStorage.getItem('classpulse_csrf') || ''
   const response = await fetch(`${API_ROOT}${path}`, {
     method,
     signal,
@@ -35,7 +36,7 @@ export const api = {
     const data = await request(`/auth/${mode}`, { method: 'POST', body: credentials })
     sessionStorage.setItem(sessionKey('teacher'), 'cookie-session')
     if (data?.csrf_token) {
-      sessionStorage.setItem('classpulse_csrf', data.csrf_token)
+      sessionStorage.setItem('classpulse_teacher_csrf', data.csrf_token)
     }
     return data
   },
@@ -99,7 +100,7 @@ export const api = {
     const data = await request('/student/join', { method: 'POST', body })
     sessionStorage.setItem(sessionKey('student'), 'cookie-session')
     if (data?.csrf_token) {
-      sessionStorage.setItem('classpulse_csrf', data.csrf_token)
+      sessionStorage.setItem('classpulse_student_csrf', data.csrf_token)
     }
     return data
   },

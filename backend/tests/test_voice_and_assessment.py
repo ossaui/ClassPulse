@@ -15,8 +15,8 @@ def test_transcription_endpoint_uses_provider_without_persisting_audio(client):
     classroom = create_class(client, teacher)
     joined = client.post("/api/student/join", json={"class_code": classroom["code"], "pseudonym": "Blue Kite", "consent": True})
     student_csrf = joined.json()["csrf_token"]
-    student_session = joined.cookies.get("classpulse_session")
-    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_session={student_session}; classpulse_csrf={student_csrf}"}
+    student_session = joined.cookies.get("classpulse_student_session")
+    student_headers = {"X-CSRF-Token": student_csrf, "Cookie": f"classpulse_student_session={student_session}; classpulse_csrf={student_csrf}"}
     response = client.post("/api/voice/transcribe", headers=student_headers, data={"language": "kok-IN"}, files={"audio": ("answer.webm", b"audio-bytes", "audio/webm")})
     assert response.status_code == 200
     assert response.json() == {"transcript": "The denominator must be the same before we add.", "language_used": "kok-IN", "fallback_used": True, "provider": "fake-stt"}
