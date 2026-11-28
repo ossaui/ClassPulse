@@ -23,7 +23,9 @@ async function request(path, { method = 'GET', body, token, signal, headers = {}
   })
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
-    throw new Error(data.detail || 'Something went wrong. Please try again.')
+    const error = new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Please try again.')
+    error.status = response.status
+    throw error
   }
   return response.status === 204 ? null : response.json()
 }

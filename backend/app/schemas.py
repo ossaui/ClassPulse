@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
@@ -70,6 +71,7 @@ class StudentJoin(BaseModel):
 class StudentSessionOut(TokenOut):
     student_id: str
     classroom_name: str
+    student_id: str
 
 
 class StudentCheckpointOut(CheckpointOut):
@@ -115,6 +117,7 @@ class TeachBackSubmit(BaseModel):
 
 
 class ResponseCreate(BaseModel):
+    submission_id: UUID | None = None
     checkpoint_id: str
     transcript: str = Field(min_length=1, max_length=6000)
     language: Literal["en-IN", "hi-IN", "mr-IN", "kok-IN"] = "en-IN"
@@ -190,6 +193,8 @@ class DashboardStudent(APIModel):
     understanding_level: str | None
     needs_teacher_help: bool
     latest_response_id: str | None = None
+    latest_input_method: str | None = None
+    first_transcript: str | None = None
     transcript: str | None = None
     misconception: str | None = None
     evidence: list[str] = Field(default_factory=list)

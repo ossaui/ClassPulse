@@ -183,7 +183,7 @@ export function ResponsesView({
                       )}
                     </div>
                     <div className="src-transcript">
-                      {s.transcript ? `"${s.transcript}"` : s.response_count > 0 ? 'Response captured' : 'Awaiting student response'}
+                      {s.latest_input_method === 'teachback' ? `Teach-Back: "${s.transcript}"` : s.transcript ? `"${s.transcript}"` : s.response_count > 0 ? 'Response captured' : 'Awaiting student response'}
                     </div>
                     {s.misconception && (
                       <div style={{ fontSize: '12px', color: '#B91C1C', marginTop: '2px', fontWeight: '500' }}>
@@ -195,7 +195,7 @@ export function ResponsesView({
 
                 <div className="src-right">
                   <span className={`status-pill ${s.understanding_level || 'awaiting'}`}>
-                    {s.understanding_level?.replace('_', ' ') || 'Awaiting'}
+                    {s.understanding_level?.replace('_', ' ') || (s.response_count ? 'Received' : 'Awaiting')}
                   </span>
                   {s.needs_teacher_help && (
                     <span style={{ fontSize: '11px', fontWeight: '700', color: '#DC2626', background: '#FEE2E2', padding: '3px 8px', borderRadius: '9999px' }}>
@@ -239,6 +239,9 @@ export function ResponsesView({
                 Student's Spoken Explanation
               </span>
               <p style={{ fontSize: '14px', color: 'var(--text-primary)', marginTop: '4px', fontStyle: 'italic', lineHeight: '1.45' }}>
+                {activeStudent.latest_input_method === 'teachback' && (
+                  <p>First answer: {activeStudent.first_transcript}<br />Teach-Back:</p>
+                )}
                 {activeStudent.transcript ? `"${activeStudent.transcript}"` : 'No transcript recorded yet.'}
               </p>
             </div>

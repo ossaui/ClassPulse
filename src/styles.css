@@ -2237,3 +2237,65 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     align-items: flex-start;
   }
 }
+
+/* Keep grid and flex children shrinkable as classroom content grows. */
+.checkpoint-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .main-content, .page-body, .card, .src-body, .vcb-text, .topbar-actions {
+    min-width: 0;
+  }
+
+  .page-header, .page-header > div, .card-header, .form-actions,
+  .voice-checkpoint-banner, .vcb-left, .topic-badge-row, .src-top-meta, .src-right {
+    flex-wrap: wrap;
+  }
+
+  .student-main-card {
+    padding: 16px;
+    gap: 16px;
+    margin: 16px auto;
+  }
+
+  .student-topbar, .topbar {
+    height: auto;
+    min-height: 56px;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .student-topbar .search-box, .topbar .search-box, .topbar .user-meta {
+    display: none;
+  }
+
+  .student-page-wrap .btn-primary, .student-page-wrap .btn-secondary {
+    min-height: 44px !important;
+    white-space: normal;
+  }
+
+  .student-page-wrap input, .student-page-wrap textarea {
+    font-size: 16px;
+  }
+
+  .checkpoint-form-grid, .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .student-question-box, .src-transcript, .tag-pill, .activity-item {
+    overflow-wrap: anywhere;
+  }
+
+  .card:has(table) { overflow-x: auto; }
+}
+
+@media (max-width: 390px) {
+  .stats-row { grid-template-columns: minmax(0, 1fr); }
+}

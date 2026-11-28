@@ -21,6 +21,7 @@ export function CheckpointsView({
   const [voicePrompt, setVoicePrompt] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [publishing, setPublishing] = useState(false)
 
   const speech = useSpeechRecognition()
 
@@ -42,7 +43,10 @@ export function CheckpointsView({
               if (res?.question) {
                 setQuestion(res.question)
                 if (res.topic) setTopic(res.topic)
-                if (res.question.toLowerCase().includes('fraction')) {
+                if (res.topic === 'Light and Sound') {
+                  setConcepts([res.objective])
+                  setMisconceptions(['Sound travels faster than light'])
+                } else if (res.question.toLowerCase().includes('fraction')) {
                   setConcepts(['Equal-sized parts', 'Common denominator', 'Unit fraction', 'Matching pieces'])
                   setMisconceptions(['Adds numerators and denominators separately (1/2 + 1/3 = 2/5)', 'Cannot compare different denominators'])
                 }
@@ -101,6 +105,7 @@ export function CheckpointsView({
       return
     }
     setError('')
+    setPublishing(true)
     try {
       await onCreateCheckpoint(classId, {
         question: question.trim(),
@@ -110,6 +115,8 @@ export function CheckpointsView({
       setNotice('Learning checkpoint published! Students can now join and speak their answers.')
     } catch (err) {
       setError(err.message || 'Failed to create checkpoint.')
+    } finally {
+      setPublishing(false)
     }
   }
 
@@ -154,7 +161,7 @@ export function CheckpointsView({
             <h3>{speech.listening ? 'Listening to your teaching prompt...' : 'Voice-First Checkpoint Creation'}</h3>
             <p>
               {speech.listening
-                ? 'Speak clearly e.g. "Ask students why we need a common denominator." (Continuous recording)'
+                ? 'Speak clearly e.g. "Ask my class why we see lightning before we hear thunder." (Continuous recording)'
                 : 'Tap the mic and speak your lesson goal. ClassPulse converts it into a concise student question.'}
             </p>
             {voicePrompt && <div style={{ fontSize: '12px', color: '#166534', marginTop: '4px', fontStyle: 'italic' }}>Spoken: "{voicePrompt}"</div>}
@@ -182,7 +189,7 @@ export function CheckpointsView({
         </div>
 
         <form onSubmit={handleSubmit} className="form-stack">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div className="checkpoint-form-grid">
             <div className="form-group">
               <label className="form-label" htmlFor="checkpoint-class">
                 Select Classroom <span className="req">*</span>
@@ -212,6 +219,8 @@ export function CheckpointsView({
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
               >
+                <option value="Light and Sound">Light and Sound</option>
+                {!['Light and Sound', 'Photosynthesis', 'Adding Fractions', 'States of Matter', 'Cell Structure', 'Respiration'].includes(topic) && <option value={topic}>{topic}</option>}
                 <option value="Photosynthesis">Photosynthesis</option>
                 <option value="Adding Fractions">Adding Fractions</option>
                 <option value="States of Matter">States of Matter</option>
@@ -310,8 +319,8 @@ export function CheckpointsView({
             >
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? 'Publishing...' : 'Create Checkpoint →'}
+            <button type="submit" className="btn-primary" disabled={busy || publishing || speech.listening}>
+              {publishing ? 'Publishing...' : 'Create Checkpoint →'}
             </button>
           </div>
         </form>

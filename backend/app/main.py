@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Respon
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from .assistant import answer_teacher_question
 from .assessment import AssessmentService, ClassBudget, rules_assessment
@@ -294,6 +295,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     understanding_level=level,
                     needs_teacher_help=needs_help,
                     latest_response_id=latest_resp.id,
+                    latest_input_method=latest_resp.input_method,
+                    first_transcript=next((item.transcript for item in reversed(responses) if item.input_method != "teachback"), None),
                     transcript=latest_resp.transcript,
                     misconception=latest.misconception if latest else None,
                     evidence=latest.evidence if latest else [],
@@ -389,6 +392,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     understanding_level=level,
                     needs_teacher_help=needs_help,
                     latest_response_id=latest_resp.id,
+                    latest_input_method=latest_resp.input_method,
+                    first_transcript=next((item.transcript for item in reversed(responses) if item.input_method != "teachback"), None),
                     transcript=latest_resp.transcript,
                     misconception=latest.misconception if latest else None,
                     evidence=latest.evidence if latest else [],
@@ -423,10 +428,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/demo/seed", response_model=ClassroomOut, status_code=status.HTTP_201_CREATED)
     def seed_demo(teacher: Teacher = Depends(current_teacher), db: Session = Depends(get_db)):
         """Explicitly labelled replay data; it never calls STT or an LLM."""
+        name = "Demo replay - Class 8 Science"
+        existing = db.scalar(select(Classroom).where(
+            Classroom.teacher_id == teacher.id, Classroom.name.like("Demo replay%Class 8 Science")
+        ).order_by(Classroom.created_at).limit(1))
+        if existing:
+            return existing
         code = class_code()
         while db.scalar(select(Classroom.id).where(Classroom.code == code)):
             code = class_code()
-        classroom = Classroom(teacher_id=teacher.id, name="Demo replay · Class 8 Science", code=code, guardian_consent_at=datetime.now(timezone.utc))
+        classroom = Classroom(teacher_id=teacher.id, name=name, code=code, guardian_consent_at=datetime.now(timezone.utc))
         db.add(classroom); db.flush()
         checkpoint = Checkpoint(classroom_id=classroom.id, question="Why do fractions need a common denominator before we add them?", language="en-IN")
         db.add(checkpoint); db.flush()
@@ -476,7 +487,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/teachback", response_model=TeachBackContentOut)
     def query_teachback(topic: str | None = None, misconception: str | None = None):
-        content = get_teachback_content(misconception_text=misconception or topic)
+        content = get_teachback_content(misconception_text=" ".join(filter(None, (topic, misconception))))
         return TeachBackContentOut(**content)
 
     @app.post("/api/student/responses/{response_id}/teachback", response_model=TeachBackResultOut)
@@ -552,7 +563,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         checkpoint = db.scalar(select(Checkpoint).where(Checkpoint.classroom_id == student.classroom_id, Checkpoint.is_open.is_(True)).order_by(Checkpoint.created_at.desc()))
         if not checkpoint:
             raise HTTPException(status_code=404, detail="There is no open checkpoint for this class yet.")
-        return StudentCheckpointOut(**checkpoint_out(checkpoint).model_dump(), classroom_name=student.classroom.name)
+        return StudentCheckpointOut(**checkpoint_out(checkpoint).model_dump(), classroom_name=student.classroom.name, student_id=student.id)
 
     @app.post("/api/voice/transcribe")
     async def transcribe_voice(request: Request, audio: UploadFile = File(...), language: str = Form("en-IN"), principal: dict = Depends(current_principal)):
@@ -581,12 +592,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if principal["role"] != "student":
             raise HTTPException(status_code=403, detail="Student access is required.")
         student = db.get(Student, principal["id"])
+        response_id = str(payload.submission_id) if payload.submission_id else None
+
+        def replay():
+            existing = db.get(Response, response_id) if response_id else None
+            if existing is None:
+                return None
+            if (
+                existing.student_id != principal["id"]
+                or existing.checkpoint_id != payload.checkpoint_id
+                or existing.transcript != payload.transcript
+                or existing.language != payload.language
+                or existing.input_method != payload.input_method
+            ):
+                raise HTTPException(status_code=409, detail="This submission ID is already in use.")
+            return response_out(existing)
+
+        previous = replay()
+        if previous is not None:
+            return previous
+
         checkpoint = db.scalar(select(Checkpoint).options(joinedload(Checkpoint.classroom)).where(Checkpoint.id == payload.checkpoint_id, Checkpoint.is_open.is_(True)))
         if not student or not checkpoint or checkpoint.classroom_id != student.classroom_id:
             raise HTTPException(status_code=404, detail="That checkpoint is not available to this student.")
-        response = Response(checkpoint_id=checkpoint.id, student_id=student.id, transcript=payload.transcript, language=payload.language, input_method=payload.input_method)
+        response = Response(id=response_id, checkpoint_id=checkpoint.id, student_id=student.id, transcript=payload.transcript, language=payload.language, input_method=payload.input_method)
         db.add(response)
-        db.flush()
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            previous = replay()
+            if previous is not None:
+                return previous
+            raise
         assessment = await app.state.assessment_service.assess_response(db, checkpoint.classroom, response)
         response.assessment = assessment
         db.commit()

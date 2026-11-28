@@ -26,7 +26,11 @@ export default function App() {
   // Data States
   const [classes, setClasses] = useState([])
   const [selectedClassId, setSelectedClassId] = useState('')
-  const [dashboard, setDashboard] = useState(null)
+  const [checkpointId, setCheckpointId] = useState('')
+  const [snapshot, setSnapshot] = useState(null)
+  const [revision, refreshDashboard] = React.useReducer((value) => value + 1, 0)
+  const scope = selectedClassId + ':' + checkpointId
+  const dashboard = snapshot?.scope === scope ? snapshot.data : null
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -41,12 +45,8 @@ export default function App() {
       setClasses(cls)
       const targetId = preferredClassId || (cls.some((c) => c.id === selectedClassId) ? selectedClassId : cls[0]?.id || '')
       setSelectedClassId(targetId)
-      if (targetId) {
-        const dash = await api.dashboard(token, targetId)
-        setDashboard(dash)
-      } else {
-        setDashboard(null)
-      }
+      if (targetId !== selectedClassId) setCheckpointId('')
+      refreshDashboard()
     } catch (err) {
       setError(err.message || 'Failed to fetch classroom data.')
     } finally {
@@ -60,17 +60,40 @@ export default function App() {
     }
   }, [teacherReady, view])
 
-  async function handleClassChange(newClassId) {
-    setSelectedClassId(newClassId)
-    setLoading(true)
-    try {
-      const dash = await api.dashboard(token, newClassId)
-      setDashboard(dash)
-    } catch (err) {
-      setError(err.message || 'Could not load class dashboard.')
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    if (!teacherReady || view !== 'teacher' || !selectedClassId) return
+    const controller = new AbortController()
+    let inFlight = false
+
+    async function refresh() {
+      if (inFlight || controller.signal.aborted) return
+      inFlight = true
+      try {
+        const data = await api.dashboard(token, selectedClassId, controller.signal, checkpointId)
+        if (!controller.signal.aborted) {
+          setSnapshot({ scope, data })
+          setError('')
+        }
+      } catch {
+        if (!controller.signal.aborted) setError('Results could not refresh. Retrying shortly.')
+      } finally {
+        inFlight = false
+      }
     }
+
+    refresh()
+    const timer = window.setInterval(refresh, 5000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [teacherReady, view, token, selectedClassId, checkpointId, scope, revision])
+
+  function handleClassChange(newClassId) {
+    setSelectedClassId(newClassId)
+    setCheckpointId('')
   }
 
   // Teacher Actions
@@ -92,7 +115,9 @@ export default function App() {
 
   async function handleCreateCheckpoint(classId, payload) {
     const res = await api.createCheckpoint(token, classId, payload)
-    await refreshData(classId)
+    setSelectedClassId(classId)
+    setCheckpointId(res.id)
+    setCurrentTab('dashboard')
     return res
   }
 
@@ -133,6 +158,9 @@ export default function App() {
   function handleLogoutTeacher() {
     clearToken('teacher')
     setTeacherReady(false)
+    setSnapshot(null)
+    setSelectedClassId('')
+    setCheckpointId('')
   }
 
   function handleLeaveStudent() {
@@ -164,7 +192,7 @@ export default function App() {
   // 2. Teacher View Branch - Not Logged In
   if (!teacherReady) {
     return (
-      <AuthScreen
+      <AuthScreen onStudentView={() => setView('student')}
         api={api}
         onComplete={() => {
           setTeacherReady(true)
@@ -191,7 +219,6 @@ export default function App() {
 
       <div className="main-content">
         <Topbar
-          user={{ name: 'Ambar Naik', role: 'Teacher', email: 'teacher@school.edu' }}
           onOpenAssistant={() => setAssistantOpen(true)}
         />
 
@@ -200,8 +227,11 @@ export default function App() {
             classes={classes}
             selectedClassId={selectedClassId}
             onSelectClass={handleClassChange}
+            checkpointId={checkpointId}
+            onSelectCheckpoint={setCheckpointId}
+            checkpointOptions={snapshot?.data.class_id === selectedClassId ? snapshot.data.checkpoints : []}
             dashboard={dashboard}
-            loading={loading}
+            loading={loading || Boolean(selectedClassId && !dashboard)}
             error={error}
             onNavigate={(tab) => setCurrentTab(tab)}
             onOpenVoiceCheckpoint={() => setCurrentTab('checkpoints')}
@@ -228,7 +258,7 @@ export default function App() {
         )}
 
         {currentTab === 'checkpoints' && (
-          <CheckpointsView
+          <CheckpointsView key={selectedClassId}
             classes={classes}
             selectedClassId={selectedClassId}
             checkpoints={dashboard?.checkpoints || []}
@@ -240,7 +270,7 @@ export default function App() {
         )}
 
         {currentTab === 'responses' && (
-          <ResponsesView
+          <ResponsesView key={scope + (dashboard?.checkpoint_id || '')}
             classes={classes}
             selectedClassId={selectedClassId}
             dashboard={dashboard}

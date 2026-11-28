@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 
-export function AuthScreen({ onComplete, api }) {
+export function AuthScreen({ onComplete, onStudentView, api }) {
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -31,11 +31,8 @@ export function AuthScreen({ onComplete, api }) {
     setBusy(true)
     setMessage('')
     try {
-      try {
-        await api.authenticate('register', { email: 'teacher@school.edu', password: 'Password123' })
-      } catch {
-        await api.authenticate('login', { email: 'teacher@school.edu', password: 'Password123' })
-      }
+      const demoId = globalThis.crypto.randomUUID()
+      await api.authenticate('register', { email: `demo-${demoId}@example.com`, password: globalThis.crypto.randomUUID() })
       onComplete()
     } catch (err) {
       setMessage(err.message || 'Could not load demo.')
@@ -130,6 +127,7 @@ export function AuthScreen({ onComplete, api }) {
           </button>
         </div>
       </div>
+      <button type="button" className="btn-secondary" onClick={onStudentView}>Join as a student</button>
     </div>
   )
 }

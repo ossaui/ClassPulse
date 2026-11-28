@@ -9,7 +9,18 @@ from typing import Literal
 import re
 
 
+LIGHT_SOUND_MISCONCEPTION = "Reverses the speeds of light and sound."
+
 TEACHBACK_CONTENT: dict[str, dict] = {
+    "light_sound_speed": {
+        "misconception_key": "light_sound_speed",
+        "misconception_pattern": LIGHT_SOUND_MISCONCEPTION,
+        "example": "Sound travels faster than light.",
+        "explanation": "Lightning and thunder come from the same event. Light travels faster than sound, so the flash reaches you before the thunder.",
+        "scenario_question": "A firework bursts far away. What reaches you first, and why?",
+        "topic": "light and sound",
+        "content_type": "fixed/template-based",
+    },
     "fraction_addition_misconception": {
         "misconception_key": "fraction_addition_misconception",
         "misconception_pattern": "Adds numerators and denominators separately",
@@ -74,6 +85,8 @@ def get_teachback_content(misconception_key: str | None = None, misconception_te
         return TEACHBACK_CONTENT[misconception_key]
     
     text = (misconception_text or "").lower()
+    if any(word in text for word in ("lightning", "thunder", "speeds of light and sound")):
+        return TEACHBACK_CONTENT["light_sound_speed"]
     if any(k in text for k in ["numerator", "denominator", "2/5", "add top", "add bottom", "top and bottom"]):
         return TEACHBACK_CONTENT["fraction_addition_misconception"]
     if any(k in text for k in ["equivalent", "equal size", "2/4"]):
@@ -111,6 +124,14 @@ def build_checkpoint_from_voice(teacher_prompt: str, language: str = "en-IN") ->
     """Transforms a spoken teacher prompt into a concise student-friendly question and learning objective."""
     clean = " ".join(teacher_prompt.strip().split())
     lower = clean.lower()
+
+    if "lightning" in lower and "thunder" in lower:
+        return {
+            "question": "Why do we see lightning before we hear thunder?",
+            "objective": "Explain why faster-traveling light reaches the observer before sound.",
+            "language": language,
+            "topic": "Light and Sound",
+        }
 
     # Domain matches for common classroom prompts
     if any(kw in lower for kw in ["common denominator", "add fractions", "adding fractions", "denominator"]):

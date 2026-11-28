@@ -16,7 +16,14 @@ export function useSpeechRecognition() {
     setSupported(Boolean(getRecognitionConstructor()))
     return () => {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current)
-      recognitionRef.current?.abort?.()
+      const recognition = recognitionRef.current
+      if (recognition) {
+        recognition.onend = null
+        recognition.onresult = null
+        recognition.onerror = null
+        recognition.onstart = null
+        recognition.abort()
+      }
     }
   }, [])
 
@@ -102,7 +109,7 @@ export function useSpeechRecognition() {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current)
       const err = event.error
       if (err === 'no-speech') {
-        // Softly stop without failing if just paused
+        if (!accumulatedTranscriptRef.current) onError?.('no speech detected')
         return
       }
       const friendly =
@@ -110,7 +117,7 @@ export function useSpeechRecognition() {
           ? 'permission'
           : err === 'audio-capture'
           ? 'microphone'
-          : 'error'
+          : err === 'network' ? 'speech service network error' : err
       setListening(false)
       onError?.(friendly)
     }

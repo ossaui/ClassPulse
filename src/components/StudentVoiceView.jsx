@@ -1,14 +1,70 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { speakText, useSpeechRecognition } from '../useSpeech.js'
 import { useAudioRecorder } from '../useAudioRecorder.js'
 import { flushQueuedResponses, pendingCount, queueResponse } from '../offlineQueue.js'
 
 export function StudentVoiceView({ token, onLeave, api }) {
   const [checkpoint, setCheckpoint] = useState(null)
-  const [language, setLanguage] = useState('en-IN')
-  const [transcript, setTranscript] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(true)
+  const refresh = useRef(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let inFlight = false
+    async function load() {
+      if (inFlight || controller.signal.aborted) return
+      inFlight = true
+      try {
+        const next = await api.currentCheckpoint(token, controller.signal)
+        if (!controller.signal.aborted) {
+          setCheckpoint(next)
+          setMessage('')
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          if (error.status === 404 || error.status === 401) setCheckpoint(null)
+          setMessage(error.message)
+        }
+      } finally {
+        inFlight = false
+        if (!controller.signal.aborted) setBusy(false)
+      }
+    }
+
+    refresh.current = load
+    load()
+    const timer = window.setInterval(load, 5000)
+    window.addEventListener('focus', load)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', load)
+    }
+  }, [api, token])
+
+  if (busy) return <div className="student-page-wrap"><p role="status">Loading classroom checkpoint…</p></div>
+  if (!checkpoint) {
+    return (
+      <div className="student-page-wrap">
+        <main className="student-main-card">
+          <h2>Waiting for a checkpoint</h2>
+          <p role="status">{message}</p>
+          <button type="button" className="btn-primary" onClick={() => refresh.current?.()}>Check Again</button>
+          <button type="button" className="btn-secondary" onClick={onLeave}>Leave Student View</button>
+        </main>
+      </div>
+    )
+  }
+  return <CheckpointAnswer key={checkpoint.id} checkpoint={checkpoint} token={token} onLeave={onLeave} api={api} />
+}
+
+function CheckpointAnswer({ checkpoint, token, onLeave, api }) {
+  const [language, setLanguage] = useState(checkpoint.language || 'en-IN')
+  const [transcript, setTranscript] = useState('')
+  const [inputMethod, setInputMethod] = useState('typed')
+  const submitted = useRef(null)
+  const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
   const [lastResponse, setLastResponse] = useState(null)
 
@@ -22,28 +78,10 @@ export function StudentVoiceView({ token, onLeave, api }) {
   const speech = useSpeechRecognition()
   const tbSpeech = useSpeechRecognition()
 
-  async function loadCheckpoint() {
-    setBusy(true)
-    setMessage('')
-    try {
-      const next = await api.currentCheckpoint(token)
-      setCheckpoint(next)
-      if (next.language) setLanguage(next.language)
-    } catch (err) {
-      setMessage(err.message || 'No open checkpoint found.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  useEffect(() => {
-    loadCheckpoint()
-  }, [])
-
   // Auto flush offline queue
   useEffect(() => {
     const handleOnline = async () => {
-      const result = await flushQueuedResponses((item) => api.submitStudentResponse(token, item))
+      const result = await flushQueuedResponses((item) => api.submitStudentResponse(token, item), checkpoint.student_id)
       if (result.synced) {
         setMessage(`Sent ${result.synced} saved response${result.synced === 1 ? '' : 's'} once back online.`)
       }
@@ -51,7 +89,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
     window.addEventListener('online', handleOnline)
     if (navigator.onLine) handleOnline()
     return () => window.removeEventListener('online', handleOnline)
-  }, [token])
+  }, [api, token, checkpoint.student_id])
 
   async function handleTranscribe(blob) {
     setSending(true)
@@ -59,6 +97,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
     try {
       const result = await api.transcribe(token, blob, language)
       setTranscript(result.transcript)
+      setInputMethod('speech')
       if (result.fallback_used) {
         setMessage('Konkani speech recognition uses Hindi backend support. Please review and edit your words carefully.')
       } else {
@@ -96,6 +135,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
       lang: language === 'kok-IN' ? 'hi-IN' : language,
       onResult: ({ transcript: next }) => {
         setTranscript(next)
+        setInputMethod('speech')
         setMessage('Fast speech recognition captured. Please review and edit it before sending.')
       },
       onError: (err) => {
@@ -109,12 +149,17 @@ export function StudentVoiceView({ token, onLeave, api }) {
       setMessage('Please speak or type your explanation first.')
       return
     }
+    if (submitted.current?.inFlight) return
     const payload = {
       checkpoint_id: checkpoint.id,
       transcript: transcript.trim(),
       language,
-      input_method: 'speech',
+      input_method: inputMethod,
     }
+    const signature = JSON.stringify(payload)
+    const id = submitted.current?.signature === signature ? submitted.current.id : globalThis.crypto?.randomUUID?.()
+    submitted.current = { signature, id, inFlight: true }
+    payload.submission_id = id
     setSending(true)
     setMessage('')
     try {
@@ -134,12 +179,17 @@ export function StudentVoiceView({ token, onLeave, api }) {
           setMessage('Response received. Thank you for explaining your thinking!')
         }
       } else {
-        setMessage('Great explanation! Your teacher received your response.')
+        setMessage('Your teacher received your response.')
       }
     } catch (err) {
-      queueResponse(payload)
-      setMessage(`Offline: Your response is safely saved on this device and will submit automatically when reconnected. (${pendingCount()} pending)`)
+      if (navigator.onLine) {
+        setMessage(err.message || 'Could not submit. Please retry.')
+        return
+      }
+      queueResponse({ ...payload, studentId: checkpoint.student_id })
+      setMessage(`Offline: Your response is safely saved on this device and will submit automatically when reconnected. (${pendingCount(checkpoint.student_id)} pending)`)
     } finally {
+      submitted.current.inFlight = false
       setSending(false)
     }
   }
@@ -180,32 +230,6 @@ export function StudentVoiceView({ token, onLeave, api }) {
     } finally {
       setTeachbackSending(false)
     }
-  }
-
-  if (busy) {
-    return (
-      <div className="student-page-wrap" style={{ display: 'grid', placeItems: 'center' }}>
-        <div style={{ color: 'var(--text-secondary)', fontSize: '15px' }}>Loading classroom checkpoint...</div>
-      </div>
-    )
-  }
-
-  if (!checkpoint) {
-    return (
-      <div className="student-page-wrap">
-        <header className="student-topbar">
-          <div className="brand-text">Class<span>Pulse</span></div>
-          <button type="button" className="btn-secondary" onClick={onLeave}>Leave Student View</button>
-        </header>
-        <div className="student-main-card" style={{ textAlign: 'center' }}>
-          <h2>No Open Checkpoint</h2>
-          <p style={{ color: 'var(--text-secondary)' }}>{message || 'Ask your teacher to open a learning checkpoint for your class.'}</p>
-          <button type="button" className="btn-primary" onClick={loadCheckpoint} style={{ alignSelf: 'center', marginTop: '10px' }}>
-            Check Again
-          </button>
-        </div>
-      </div>
-    )
   }
 
   return (
@@ -286,7 +310,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
         <button
           type="button"
           className={`big-voice-trigger ${recorder.recording || speech.listening ? 'recording' : ''}`}
-          onClick={handleRecordToggle}
+          onClick={recorder.recording ? handleRecordToggle : handleWebSpeech}
           disabled={sending}
         >
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -295,7 +319,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
             <line x1="12" x2="12" y1="19" y2="22"></line>
           </svg>
           <span>
-            {recorder.recording ? 'Listening... Tap to finish' : speech.listening ? 'Listening to speech...' : 'Tap to Explain in Voice'}
+            {recorder.recording ? 'Listening... Tap to finish' : speech.listening ? 'Listening... Tap to finish' : 'Tap to Explain in Voice'}
           </span>
         </button>
 
@@ -306,7 +330,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
             <line x1="12" y1="16" x2="12" y2="12"></line>
             <line x1="12" y1="8" x2="12.01" y2="8"></line>
           </svg>
-          <span>Voice input: You can also dictate your answer using speech or browser dictation below.</span>
+          <span>Review your transcript before sending. You can edit it or type an answer if dictation is unavailable.</span>
         </div>
 
         {/* Your Response Textarea */}
@@ -320,10 +344,10 @@ export function StudentVoiceView({ token, onLeave, api }) {
                 type="button"
                 className="btn-secondary"
                 style={{ minHeight: '30px', padding: '2px 8px', fontSize: '11px' }}
-                onClick={handleWebSpeech}
-                title="Use fast browser speech recognition"
+                onClick={handleRecordToggle}
+                title="Use optional server transcription"
               >
-                {speech.listening ? 'Listening...' : '⚡ Browser Dictation'}
+                {recorder.recording ? 'Stop recording' : 'Server transcription'}
               </button>
               <button
                 type="button"
@@ -358,7 +382,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
           type="button"
           className="btn-primary"
           style={{ width: '100%', minHeight: '48px', fontSize: '15px' }}
-          disabled={sending || !transcript.trim()}
+          disabled={sending || recorder.recording || speech.listening || !transcript.trim()}
           onClick={handleSubmitResponse}
         >
           {sending ? 'Submitting...' : 'Submit Response 🚀'}
@@ -429,7 +453,7 @@ export function StudentVoiceView({ token, onLeave, api }) {
                 type="button"
                 className="btn-primary"
                 style={{ flex: 1 }}
-                disabled={teachbackSending || !teachbackTranscript.trim()}
+                disabled={teachbackSending || tbSpeech.listening || !teachbackTranscript.trim()}
                 onClick={handleSubmitTeachBack}
               >
                 {teachbackSending ? 'Checking...' : 'Submit Teach-Back'}

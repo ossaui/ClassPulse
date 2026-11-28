@@ -1,9 +1,12 @@
-import React, { useState } from 'react'
+import React from 'react'
 
 export function TeacherDashboard({
   classes = [],
   selectedClassId,
   onSelectClass,
+  checkpointId,
+  onSelectCheckpoint,
+  checkpointOptions,
   dashboard,
   loading,
   error,
@@ -15,11 +18,10 @@ export function TeacherDashboard({
   onSelectStudent,
   onSeedDemo,
 }) {
-  const [selectedCheckpointId, setSelectedCheckpointId] = useState('')
 
   const activeClass = classes.find((c) => c.id === selectedClassId) || classes[0]
   const checkpoints = dashboard?.checkpoints || []
-  const activeCheckpoint = checkpoints.find((c) => c.id === (selectedCheckpointId || dashboard?.checkpoint_id)) || checkpoints[0]
+  const activeCheckpoint = checkpoints.find((c) => c.id === dashboard?.checkpoint_id)
 
   const totalClasses = classes.length
   const totalStudents = dashboard?.students?.length || 0
@@ -49,10 +51,12 @@ export function TeacherDashboard({
               ))}
             </select>
           )}
-          <button type="button" className="filter-dropdown">
-            <span>This Week</span>
-            <span>⌄</span>
-          </button>
+          {checkpointOptions.length > 0 && (
+            <select className="form-select" aria-label="Select checkpoint" value={checkpointId} onChange={(event) => onSelectCheckpoint(event.target.value)}>
+              <option value="">Latest open checkpoint</option>
+              {checkpointOptions.map((checkpoint) => <option key={checkpoint.id} value={checkpoint.id}>{checkpoint.question}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
@@ -155,7 +159,7 @@ export function TeacherDashboard({
                 <span className={`activity-dot ${s.understanding_level === 'understood' ? 'green' : s.understanding_level === 'partial' ? 'orange' : 'purple'}`}></span>
                 <div className="activity-content">
                   <div className="activity-title">
-                    {s.pseudonym} answered '{activeCheckpoint?.question?.slice(0, 36) || 'Science checkpoint'}…'
+                    {s.pseudonym} {s.latest_input_method === 'teachback' ? 'completed Teach-Back for' : 'answered'} '{activeCheckpoint?.question?.slice(0, 36) || 'Science checkpoint'}…'
                   </div>
                   <div className="activity-desc">
                     Level: {s.understanding_level?.replace('_', ' ')} {s.misconception ? `· Misconception: ${s.misconception}` : ''}
@@ -354,7 +358,7 @@ export function TeacherDashboard({
 
                 <div className="src-right">
                   <span className={`status-pill ${s.understanding_level || 'awaiting'}`}>
-                    {s.understanding_level?.replace('_', ' ') || 'Awaiting'}
+                    {s.understanding_level?.replace('_', ' ') || (s.response_count ? 'Received' : 'Awaiting')}
                   </span>
                   {s.needs_teacher_help && (
                     <span style={{ fontSize: '11px', fontWeight: '700', color: '#DC2626', background: '#FEE2E2', padding: '3px 8px', borderRadius: '9999px' }}>

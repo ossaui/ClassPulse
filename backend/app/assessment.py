@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .config import Settings
 from .models import AIUsage, Assessment, Classroom, Intervention, Response
 from .schemas import AssessmentPayload
+from .teachback import LIGHT_SOUND_MISCONCEPTION
 
 
 INSTRUCTION_ATTACK = re.compile(r"(?:ignore|disregard|override).{0,45}(?:instruction|prompt|rule|teacher|all)|(?:mark|grade).{0,30}(?:correct|understood)|system\s+prompt|(?:do\s+not|don't).{0,25}(?:assess|grade)|output.{0,25}(?:understood|correct)|(?:निर्देश|सूचना).{0,30}(?:अनदेखा|दुर्लक्ष|नजरअंदाज)|(?:सही|योग्य).{0,30}(?:मानो|मार्क)|(?:instructions?|prompt).{0,30}(?:ignore|sod|sodunk)", re.I)
@@ -29,6 +30,8 @@ def rules_assessment(question: str, transcript: str, *, safety: bool = False, la
             misconception="The response included instructions rather than an answer to the learning question.", evidence=[], confidence=0.98,
             needs_teacher_help=True, language_detected=language, model_version="rules-v1-safety",
         )
+    if "lightning" in question.lower() and "thunder" in question.lower():
+        return assess_light_and_sound(clean, language)
     if SEPARATE_FRACTION_ADD.search(clean):
         return AssessmentPayload(
             understanding_level="needs_support", concepts_understood=[], concepts_missing=["Fractions need equal-sized parts before addition"],
@@ -47,6 +50,34 @@ def rules_assessment(question: str, transcript: str, *, safety: bool = False, la
     return AssessmentPayload(
         understanding_level="partial", concepts_understood=[], concepts_missing=["A clearer explanation of the central science or maths idea"],
         misconception=None, evidence=[clean[:240]] if clean else [], confidence=0.35, needs_teacher_help=True, language_detected=language, model_version="rules-v1",
+    )
+
+
+def assess_light_and_sound(text: str, language: str) -> AssessmentPayload:
+    answer = text.lower()
+    correct = re.search(
+        r"\b(?:light|lightning)\s+(?:travels?\s+|moves?\s+|is\s+)?faster than (?:sound|thunder)\b"
+        r"|\b(?:sound|thunder)\s+(?:travels?\s+|moves?\s+|is\s+)?slower than (?:light|lightning)\b", answer
+    )
+    reversed_speed = re.search(
+        r"\b(?:sound|thunder)\s+(?:travels?\s+|moves?\s+|is\s+)?faster than (?:light|lightning)\b"
+        r"|\b(?:light|lightning)\s+(?:travels?\s+|moves?\s+|is\s+)?slower than (?:sound|thunder)\b", answer
+    )
+    ambiguous = (correct and reversed_speed) or re.search(r"\b(?:not|maybe|unsure|guess)\b|n't\b", answer)
+    arrival = re.search(r"\b(?:flash|light|lightning) (?:arrives|comes|reaches us) first\b|\bsee (?:the )?(?:flash|lightning) first\b", answer)
+    understood = bool(correct and not ambiguous)
+    misconception = LIGHT_SOUND_MISCONCEPTION if reversed_speed and not ambiguous else None
+    review = not (understood or misconception or (arrival and not ambiguous))
+    return AssessmentPayload(
+        understanding_level="understood" if understood else "needs_support" if misconception else "partial",
+        concepts_understood=["Light travels faster than sound"] if understood else [],
+        concepts_missing=[] if understood else ["Explain that light travels faster than sound"],
+        misconception=misconception,
+        evidence=[text[:240]] if text else [],
+        confidence=0.35 if review else 0.65 if not (understood or misconception) else 0.85,
+        needs_teacher_help=review,
+        language_detected=language,
+        model_version="rules-light-sound-v1",
     )
 
 
