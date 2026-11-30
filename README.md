@@ -2,6 +2,11 @@
 
 ClassPulse helps teachers in Indian classrooms hear how students explain a concept. Students speak or type a short explanation, review the transcript, and send it. The teacher sees checkpoint participation, possible misconceptions, and answers to review. ClassPulse is formative and gives no grades.
 
+- **Live app:** https://classpulse11.netlify.app/
+- **Live API:** https://classpulse-api-erch.onrender.com/api/health
+- **Run it with one command:** `docker compose up`, then open http://localhost:8080
+- **No `.env` file and no API keys are required** to start and use the app.
+
 ## Start ClassPulse on Windows
 
 ### Option 1 · Docker Desktop
@@ -42,6 +47,41 @@ npm run dev
 
 Keep both windows running. Open the **Local** URL printed by Vite, normally [http://localhost:5173](http://localhost:5173). Vite forwards `/api` requests to the backend on port 8000. If port 8000 is occupied, stop the process using it before starting the backend. Press **Ctrl+C** in both windows to stop the app.
 
+## Ports, configuration, and API keys
+
+`docker-compose.yml` at the repository root starts the whole app, and only the web
+container publishes a host port:
+
+| Service | Port | Reachable from the host |
+| --- | --- | --- |
+| `web` (nginx + built React app) | `8080` | yes, `8080:8080` — open http://localhost:8080 |
+| `api` (FastAPI) | `8000` | no; the web container proxies `/api` to it |
+| `db` (PostgreSQL 16) | `5432` | no; private to the Compose network |
+
+Because the browser only ever talks to port 8080, the app opens on its main
+screen with no CORS setup, no proxy configuration and no second URL to remember.
+
+**Secrets are optional.** With no `.env` file, Compose supplies local-only
+defaults (a throwaway `JWT_SECRET` and a local database password) and the app runs
+fully keyless:
+
+- Speech capture uses the browser's Web Speech recognition, so no speech key is
+  needed.
+- Assessment uses the built-in rule set, so no model key is needed. The rubric
+  flags uncertain answers for teacher review instead of inventing a score.
+- No feature is blocked by a missing key, so there is no "key not set" dead end.
+
+Optional server-side paths stay off until you provide keys:
+`DEEPGRAM_API_KEY` for server transcription and `OPENAI_API_KEY` for structured
+assessment. Both fall back to the keyless path when absent, and both incur
+provider charges when enabled. Never commit real keys.
+
+**.env.example** lists every setting with placeholder values so a custom setup can
+copy it to `.env`. Placeholders such as
+`JWT_SECRET=replace-with-a-unique-64-character-random-secret-before-production` are
+intentionally non-functional; replace them only in your own untracked `.env`. The
+Compose stack does not read a host `.env` for provider keys.
+
 ## Round 2 walkthrough
 
 1. Create a teacher account and a fictional classroom such as **Class 8 Science Demo**. The dashboard's replay seed is a separate, optional demonstration using fictional responses.
@@ -69,7 +109,7 @@ The API and database deploy to Render (see [render.yaml](render.yaml)); the fron
 
 ## Development and tests
 
-The frontend is React with JavaScript/JSX and Vite. The backend uses FastAPI, SQLAlchemy and Alembic, with SQLite available for local development.
+The frontend is React with JavaScript/JSX and Vite. The backend uses FastAPI, SQLAlchemy and Alembic, with SQLite available for local development. The application code written for this project lives in `src/` (React UI, speech hook, offline queue, assessment) and `backend/app/` (FastAPI routes, auth, models, rules-based assessment) — roughly 6,000 lines across those two directories, excluding generated files and tests.
 
 ```sh
 npm ci
