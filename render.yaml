@@ -1,0 +1,101 @@
+################################################################################
+# ClassPulse – Render Blueprint (API + database only)
+#
+# Deploys:
+#   • classpulse-api  – FastAPI backend (Web Service, Docker)
+#   • classpulse-db   – PostgreSQL 16   (Managed Database)
+#
+# The React frontend is deployed separately on Netlify (see DEPLOY.md).
+# Netlify builds with VITE_API_URL pointing at this service's public URL,
+# e.g. https://classpulse-api.onrender.com/api.
+#
+# To use this blueprint:
+#   1.  Fork / push this repo to GitHub.
+#   2.  Go to render.com → "New Blueprint" → connect the repo.
+#   3.  Set the secret env-vars marked sync:false before the first deploy.
+#   4.  Copy the service URL into netlify.toml (or the Netlify VITE_API_URL var).
+################################################################################
+
+databases:
+  - name: classpulse-db
+    databaseName: classpulse
+    user: classpulse
+    plan: free          # Render's free databases expire; use a paid plan for a real pilot
+    region: oregon      # change to match your users (frankfurt, singapore, ohio…)
+    ipAllowList: []     # keep empty so only Render internal traffic can reach it
+
+services:
+  ##############################################################################
+  # Backend – FastAPI (Docker)
+  ##############################################################################
+  - type: web
+    name: classpulse-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    region: oregon          # must match the database region above
+    plan: free              # upgrade for more RAM / CPU in production
+    healthCheckPath: /api/health
+    autoDeploy: true        # redeploy automatically on every push to the branch below
+    branch: main
+
+    envVars:
+      # ── Database ────────────────────────────────────────────────────────────
+      - key: DATABASE_URL
+        fromDatabase:
+          name: classpulse-db
+          property: connectionString   # injected as postgres://… by Render
+
+      # ── Application ─────────────────────────────────────────────────────────
+      - key: ENVIRONMENT
+        value: production
+
+      # JWT_SECRET must be a unique 64-char random string.
+      # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+      - key: JWT_SECRET
+        sync: false          # Render will prompt you to enter this in the dashboard
+
+      - key: JWT_EXPIRY_MINUTES
+        value: "120"
+
+      # The deployed Netlify site origin (no trailing slash, comma-separated for
+      # extra origins such as branch-deploy previews), e.g. https://classpulse.netlify.app
+      - key: CORS_ORIGINS
+        sync: false
+
+      # The frontend and API are on different sites, so session cookies need
+      # SameSite=None (which the app forces to Secure in production).
+      - key: COOKIE_SAMESITE
+        value: none
+
+      - key: MAX_AUDIO_BYTES
+        value: "6000000"
+
+      - key: REQUEST_MAX_BYTES
+        value: "6500000"
+
+      # ── Optional AI / STT ────────────────────────────────────────────────────
+      # Leave blank to use the browser speech API + rules-based assessment.
+      - key: OPENAI_API_KEY
+        sync: false
+
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
+
+      - key: DEEPGRAM_API_KEY
+        sync: false
+
+      - key: STT_PROVIDER
+        value: deepgram       # change to "browser" if no Deepgram key is supplied
+
+      - key: AI_TIMEOUT_SECONDS
+        value: "12"
+
+      - key: AI_RETRIES
+        value: "1"
+
+      - key: AI_CALLS_PER_CLASS_PER_HOUR
+        value: "60"
+
+      - key: AI_MAX_COST_PER_CLASS_PER_DAY_USD
+        value: "1.00"

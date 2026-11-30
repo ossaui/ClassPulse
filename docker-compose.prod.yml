@@ -1,0 +1,51 @@
+################################################################################
+# ClassPulse – Production Docker Compose Override
+#
+# Usage (on a Linux VPS / server):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Required environment variables (create a .env file at the project root,
+# copying from .env.example and filling in real values):
+#
+#   JWT_SECRET            64-char random string
+#   FRONTEND_URL          e.g. https://yourdomain.com
+#   POSTGRES_PASSWORD     strong random password
+#   OPENAI_API_KEY        (optional) for AI assessment
+#   DEEPGRAM_API_KEY      (optional) for server-side transcription
+################################################################################
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # Remove named-volume mount so external bind-mount or managed DB can be used.
+    # Keep the default named volume for simple VPS deployments.
+    restart: unless-stopped
+
+  api:
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://classpulse:${POSTGRES_PASSWORD}@db:5432/classpulse
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGINS: ${FRONTEND_URL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      STT_PROVIDER: ${STT_PROVIDER:-deepgram}
+      AI_MAX_COST_PER_CLASS_PER_DAY_USD: ${AI_MAX_COST_PER_CLASS_PER_DAY_USD:-1.00}
+    restart: unless-stopped
+    # Do NOT expose port 8000 to the public — nginx handles all traffic
+    expose:
+      - "8000"
+
+  web:
+    build:
+      context: .
+      args:
+        # Pass the backend URL for the Vite build.
+        # For Docker Compose (same host / nginx proxy), /api is correct.
+        VITE_API_URL: /api
+    restart: unless-stopped
+    ports:
+      - "80:8080"      # map host port 80 → nginx port 8080

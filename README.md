@@ -63,6 +63,10 @@ After the student sees the submission confirmation, select **Back to Teacher Das
 - The keyless assessment covers a small set of rules, including English phrasings for the lightning checkpoint and existing fractions rules. It flags uncertain lightning answers for teacher review. Teach-Back explanations are fixed templates.
 - The optional backend audio path requires a Deepgram key. The optional structured assessment path uses an OpenAI key and falls back to local rules on provider failure. These calls can incur usage charges. See [.env.example](.env.example) for settings for a custom deployment or direct backend startup. The default Compose stack does not pass host provider keys into its containers.
 
+## Deployment
+
+The API and database deploy to Render (see [render.yaml](render.yaml)); the frontend deploys to Netlify (see [netlify.toml](netlify.toml)). The step-by-step guide, including the Netlify API URL and CORS settings, is in [DEPLOY.md](DEPLOY.md).
+
 ## Development and tests
 
 The frontend is React with JavaScript/JSX and Vite. The backend uses FastAPI, SQLAlchemy and Alembic, with SQLite available for local development.
