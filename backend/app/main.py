@@ -492,7 +492,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/teachback", response_model=TeachBackContentOut)
     def query_teachback(topic: str | None = None, misconception: str | None = None):
-        content = get_teachback_content(misconception_text=" ".join(filter(None, (topic, misconception))))
+        content = get_teachback_content(misconception_text=misconception, question=topic)
         return TeachBackContentOut(**content)
 
     @app.post("/api/student/responses/{response_id}/teachback", response_model=TeachBackResultOut)

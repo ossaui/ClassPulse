@@ -170,7 +170,7 @@ function CheckpointAnswer({ checkpoint, token, onLeave, api }) {
       // Check if assessment triggers Teach-Back loop
       const level = res.assessment?.understanding_level
       if (level === 'partial' || level === 'needs_support') {
-        // Fetch teach-back content for fractions/photosynthesis
+        // Fetch teach-back content for this checkpoint's question
         try {
           const tb = await api.queryTeachback(checkpoint.question, res.assessment?.misconception)
           setTeachbackContent(tb)

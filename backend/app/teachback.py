@@ -79,12 +79,65 @@ TEACHBACK_CONTENT: dict[str, dict] = {
 }
 
 
-def get_teachback_content(misconception_key: str | None = None, misconception_text: str | None = None) -> dict:
+def _topic_from_question(question: str | None) -> str:
+    """Turn a checkpoint question into a short, presentable topic label."""
+    clean = " ".join((question or "").split()).rstrip(".?! ")
+    if not clean:
+        return ""
+    if len(clean) > 80:
+        clean = clean[:80].rsplit(" ", 1)[0].rstrip(",;: ") + "…"
+    return clean[:1].upper() + clean[1:]
+
+
+def _generic_teachback(question: str | None, misconception_text: str | None) -> dict:
+    """On-topic fallback for questions outside the hand-authored template library.
+
+    The topic is taken from the actual checkpoint question so an unmatched topic
+    never falls back to an unrelated template (e.g. fractions).
+    """
+    question_text = " ".join((question or "").split()).rstrip(".?! ")
+    topic = _topic_from_question(question_text) or "this idea"
+    misconception = " ".join((misconception_text or "").split())
+
+    parts = [
+        "A clear explanation of this idea has three parts: name the key idea in one sentence, "
+        "say what causes it, and then give one everyday example.",
+    ]
+    if misconception:
+        parts.append(
+            f"Your first answer was: \u201c{misconception}\u201d. "
+            "Test that idea against one case you already know \u2014 if it cannot explain that case, "
+            "the idea needs revising."
+        )
+    parts.append(
+        "Common slip: describing what happens without saying why it happens. "
+        "Linking a cause to an effect is what shows understanding."
+    )
+
+    return {
+        "misconception_key": "general_explanation",
+        "misconception_pattern": misconception or "Not yet matched to a known misconception",
+        "example": None,
+        "explanation": " ".join(parts),
+        "scenario_question": (
+            "Think of a different everyday situation that raises the same idea. "
+            "Explain it in your own words, naming the cause and the effect."
+        ),
+        "topic": topic,
+        "content_type": "fixed/template-based",
+    }
+
+
+def get_teachback_content(
+    misconception_key: str | None = None,
+    misconception_text: str | None = None,
+    question: str | None = None,
+) -> dict:
     """Return the fixed teach-back content for a given misconception key or text match."""
     if misconception_key and misconception_key in TEACHBACK_CONTENT:
         return TEACHBACK_CONTENT[misconception_key]
-    
-    text = (misconception_text or "").lower()
+
+    text = " ".join(filter(None, (misconception_text, question))).lower()
     if any(word in text for word in ("lightning", "thunder", "speeds of light and sound")):
         return TEACHBACK_CONTENT["light_sound_speed"]
     if any(k in text for k in ["numerator", "denominator", "2/5", "add top", "add bottom", "top and bottom"]):
@@ -93,9 +146,10 @@ def get_teachback_content(misconception_key: str | None = None, misconception_te
         return TEACHBACK_CONTENT["fraction_equivalent_misconception"]
     if any(k in text for k in ["soil", "sunlight", "leaf", "plant"]):
         return TEACHBACK_CONTENT["photosynthesis_misconception"]
-    
-    # Default fallback to fraction addition as core hackathon reference
-    return TEACHBACK_CONTENT["fraction_addition_misconception"]
+
+    # No hand-authored template matches: stay on the actual question's topic
+    # instead of serving an unrelated fixed template.
+    return _generic_teachback(question or misconception_text, misconception_text)
 
 
 def list_teachback_keys(topic: str | None = None) -> list[str]:

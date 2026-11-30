@@ -50,6 +50,24 @@ def test_checkpoint_summary_and_close(client):
     assert closed.json()["is_open"] is False
 
 
+def test_teachback_fallback_stays_on_topic(client):
+    """An unmatched topic must not be answered with the fractions template."""
+    res = client.get(
+        "/api/teachback",
+        params={
+            "topic": "Why does a mirror seem to swap left and right?",
+            "misconception": "Light from the room stays inside the mirror",
+        },
+    )
+    assert res.status_code == 200
+    content = res.json()
+    assert "pizza" not in content["explanation"].lower()
+    assert "fraction" not in content["topic"].lower()
+    assert "mirror" in content["topic"].lower()
+    assert "fraction" not in content["explanation"].lower()
+    assert content["scenario_question"]
+
+
 def test_teachback_content_and_student_teachback_loop(client):
     # 1. Check fixed teach-back content endpoint
     content_res = client.get("/api/teachback/fraction_addition_misconception")
@@ -57,6 +75,10 @@ def test_teachback_content_and_student_teachback_loop(client):
     content = content_res.json()
     assert "pizza" in content["explanation"].lower() or "measuring cup" in content["explanation"].lower()
     assert content["content_type"] == "fixed/template-based"
+
+    # Known topics still resolve to their authored template
+    light_res = client.get("/api/teachback", params={"topic": "Why do we see lightning before thunder?"})
+    assert light_res.json()["misconception_key"] == "light_sound_speed"
 
     # 2. Setup teacher, classroom, checkpoint, and student
     teacher = register(client, "teachback_teacher@example.com")
