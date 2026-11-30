@@ -1,16 +1,25 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 
 export function AuthScreen({ onComplete, onStudentView, api, notice }) {
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [slow, setSlow] = useState(false)
   const [message, setMessage] = useState('')
+
+  // Start waking the hosted API while the teacher is still typing, so the free
+  // instance is usually warm by the time they submit.
+  useEffect(() => {
+    api.ping?.().catch(() => {})
+  }, [api])
 
   async function handleSubmit(e) {
     e.preventDefault()
     setBusy(true)
+    setSlow(false)
     setMessage('')
+    const hint = setTimeout(() => setSlow(true), 4000)
     try {
       await api.authenticate(mode, { email: email.trim().toLowerCase(), password })
       onComplete()
@@ -23,13 +32,17 @@ export function AuthScreen({ onComplete, onStudentView, api, notice }) {
         setMessage(msg)
       }
     } finally {
+      clearTimeout(hint)
+      setSlow(false)
       setBusy(false)
     }
   }
 
   async function handleDemoReplay() {
     setBusy(true)
+    setSlow(false)
     setMessage('')
+    const hint = setTimeout(() => setSlow(true), 4000)
     try {
       const demoId = globalThis.crypto.randomUUID()
       await api.authenticate('register', { email: `demo-${demoId}@example.com`, password: globalThis.crypto.randomUUID() })
@@ -37,6 +50,8 @@ export function AuthScreen({ onComplete, onStudentView, api, notice }) {
     } catch (err) {
       setMessage(err.message || 'Could not load demo.')
     } finally {
+      clearTimeout(hint)
+      setSlow(false)
       setBusy(false)
     }
   }
@@ -101,8 +116,13 @@ export function AuthScreen({ onComplete, onStudentView, api, notice }) {
             style={{ width: '100%', minHeight: '46px', marginTop: '10px' }}
             disabled={busy}
           >
-            {busy ? 'Please wait...' : mode === 'login' ? 'Sign In →' : 'Create Account →'}
+            {busy ? (slow ? 'Waking the server…' : 'Please wait...') : mode === 'login' ? 'Sign In →' : 'Create Account →'}
           </button>
+          {slow && (
+            <p role="status" style={{ fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '8px' }}>
+              The demo server sleeps when idle and can take up to a minute to wake. This first request is slow, later ones are instant.
+            </p>
+          )}
         </form>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px', textAlign: 'center', paddingTop: '20px', borderTop: '1px solid var(--border-light)' }}>

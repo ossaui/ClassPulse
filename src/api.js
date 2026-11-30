@@ -1,4 +1,12 @@
 const API_ROOT = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+// The hosted demo API sleeps when idle and can take ~60s to wake, so allow a
+// long first request while still failing instead of hanging forever.
+const REQUEST_TIMEOUT_MS = 90000
+
+/** Fire-and-forget health request that starts waking a sleeping API. */
+export function ping() {
+  return fetch(`${API_ROOT}/health`, { cache: 'no-store' }).catch(() => null)
+}
 
 function sessionKey(role = 'teacher') { return `classpulse-${role}-token` }
 export function hasSession(role = 'teacher') { return Boolean(sessionStorage.getItem(sessionKey(role))) }
@@ -10,18 +18,29 @@ async function request(path, { method = 'GET', body, token, signal, headers = {}
   const isForm = body instanceof FormData
   const role = path.startsWith('/student/') || path === '/voice/transcribe' ? 'student' : 'teacher'
   const csrf = readCookie(`classpulse_${role}_csrf`) || sessionStorage.getItem(`classpulse_${role}_csrf`) || readCookie('classpulse_csrf') || sessionStorage.getItem('classpulse_csrf') || ''
-  const response = await fetch(`${API_ROOT}${path}`, {
-    method,
-    signal,
-    credentials: 'include',
-    headers: {
-      ...(isForm ? {} : body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token && token !== 'cookie-session' ? { Authorization: `Bearer ${token}` } : {}),
-      ...(['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) ? { 'X-CSRF-Token': csrf } : {}),
-      ...headers,
-    },
-    body: isForm ? body : body ? JSON.stringify(body) : undefined,
-  })
+  const timeout = signal ? undefined : AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  let response
+  try {
+    response = await fetch(`${API_ROOT}${path}`, {
+      method,
+      signal: signal ?? timeout,
+      credentials: 'include',
+      headers: {
+        ...(isForm ? {} : body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token && token !== 'cookie-session' ? { Authorization: `Bearer ${token}` } : {}),
+        ...(['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) ? { 'X-CSRF-Token': csrf } : {}),
+        ...headers,
+      },
+      body: isForm ? body : body ? JSON.stringify(body) : undefined,
+    })
+  } catch (error) {
+    if (!signal && (error?.name === 'TimeoutError' || error?.name === 'AbortError')) {
+      const timeoutError = new Error('The demo server is still waking up. Please try again in a moment.')
+      timeoutError.code = 'timeout'
+      throw timeoutError
+    }
+    throw error
+  }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
     const error = new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Please try again.')
@@ -32,6 +51,7 @@ async function request(path, { method = 'GET', body, token, signal, headers = {}
 }
 
 export const api = {
+  ping,
   async authenticate(mode, credentials) {
     const data = await request(`/auth/${mode}`, { method: 'POST', body: credentials })
     sessionStorage.setItem(sessionKey('teacher'), 'cookie-session')
