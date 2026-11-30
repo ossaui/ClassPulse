@@ -4,10 +4,10 @@
 
 [build.environment]
   NODE_VERSION = "22"
-  # Public URL of the Render backend (render.yaml creates a service named
-  # classpulse-api). Change it if your Render service has a different name.
+  # Public URL of the Render backend (the service created from render.yaml).
+  # Change it if your Render service has a different name.
   # Override in Site settings → Build & deploy → Environment if preferred.
-  VITE_API_URL = "https://classpulse-api.onrender.com/api"
+  VITE_API_URL = "https://classpulse-api-erch.onrender.com/api"
 
 # Single-page app: every non-API path is handled by the React router.
 [[redirects]]
